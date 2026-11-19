@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Aura AI · Andrade Lab",
+  "short_name": "Aura",
+  "description": "Analise páginas, PDFs e planilhas, organize fluxos e aprove preenchimentos.",
+  "version": "0.2.0",
+  "minimum_chrome_version": "116",
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+J", "mac": "Command+Shift+J" }
+    }
+  },
+  "action": {
+    "default_title": "Abrir Aura",
+    "default_icon": {
+      "16": "assets/icon-16.png",
+      "32": "assets/icon-32.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icon-16.png",
+    "32": "assets/icon-32.png",
+    "48": "assets/icon-48.png",
+    "128": "assets/icon-128.png"
+  },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "side_panel": { "default_path": "panel.html" },
+  "permissions": ["activeTab", "scripting", "sidePanel", "storage"],
+  "optional_permissions": ["tabs"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"]
+}

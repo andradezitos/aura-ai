@@ -1,0 +1,65 @@
+name: Verificar Aura AI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - run: node scripts/package.mjs
+
+  release:
+    name: Publicar instalador
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'andradezitos/aura-ai'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    concurrency:
+      group: aura-ai-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run package
+      - name: Publicar uma nova versão
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "A versão $version já tem um release."
+            exit 0
+          fi
+          bundle="dist/packages/aura-ai-$version-chrome-edge.zip"
+          gh release create "$tag" "$bundle" "$bundle.sha256" --target "$GITHUB_SHA" --title "Aura AI v$version" --notes "Extraia o ZIP e use Carregar sem compactação no gerenciador de extensões do Chrome ou Edge. Selecione a pasta que contém manifest.json."
