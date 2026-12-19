@@ -34,7 +34,9 @@ npm run dev
 
 Abra [127.0.0.1:8787](http://127.0.0.1:8787/). Em **Cotações**, teste **Comparar cotações**. Em **Cadastro**, experimente **Preparar formulário** e revise os valores. Para explorar arquivos, carregue um CSV de teste pelo painel.
 
-`npm run build` gera a pasta `dist/extension`, pronta para **Carregar sem compactação**. `npm run package` gera o ZIP instalável e seu checksum SHA-256 em `dist/packages`.
+`npm run build` gera a pasta `dist/extension`, pronta para **Carregar sem compactação**. A pasta `extension/` na raiz contém apenas parte do código-fonte; ela **não é instalável**. `dist/demo` é uma página de demonstração, não a extensão.
+
+`npm run package` gera um ZIP com `manifest.json` na **raiz** e o checksum `.sha256` em `dist/packages`. Esse comando é local: não publica nada. Para comparar o arquivo com o checksum no Mac: `cd dist/packages && shasum -a 256 -c *.sha256`. Extraia o ZIP em uma pasta que você possa manter; ao carregar a pasta no navegador, não mova nem apague os arquivos. A instalação pelo ZIP usa o modo do desenvolvedor; não é distribuição pela loja nem atualização automática. As chaves da IA e o gateway não fazem parte do ZIP; não são necessários no modo local.
 
 ## Escolher o processamento
 
@@ -63,9 +65,11 @@ npm run check
 npm run build
 npx playwright install chromium
 npm run test:browser
+npm run package
+npm run test:package
 ```
 
-`AURA_BROWSER_BIN=/caminho/para/chromium` permite usar um Chromium instalado. O teste da extensão usa uma cópia do manifesto com acesso apenas à origem fictícia do teste.
+`AURA_BROWSER_BIN=/caminho/para/chromium` permite usar um Chromium instalado. Os testes de integração usam uma cópia do manifesto com acesso apenas à origem fictícia. Já `test:package` confere o checksum, os arquivos e o manifesto do **ZIP final**; carrega esse mesmo ZIP extraído em um perfil Chromium temporário, sem acrescentar permissões, e abre um CSV fictício no painel em modo offline. Precisa de Chromium com suporte a extensões; apenas compilar ou validar o checksum não substitui esse teste. O teste automatizado não cobre o gesto na barra de ferramentas, a instalação em Edge nem o Mac real.
 
 - [Arquitetura e privacidade](docs/arquitetura.md)
 - [Escopo, limites e próximos marcos](docs/roadmap.md)

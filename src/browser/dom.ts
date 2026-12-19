@@ -1,6 +1,6 @@
 import type { Change, FieldType, PageData, PatchResult } from '../core/types.ts'
 
-export type BridgeRequest = { kind: 'capture' } | { kind: 'patch'; token: string; changes: Change[] }
+export type BridgeRequest = { kind: 'capture'; expectedHref?: string } | { kind: 'patch'; token: string; changes: Change[] }
 export type BridgeResult = { kind: 'capture'; token: string; page: PageData } |
   ({ kind: 'patch' } & PatchResult) | { kind: 'unavailable'; error: string }
 
@@ -10,6 +10,9 @@ export function pageBridge(request: BridgeRequest): BridgeResult {
   type Target = { control: TextField; before: string; name: string; type: FieldType; form: HTMLFormElement | null }
   type Snapshot = { token: string; href: string; until: number; root: Element; targets: Map<string, Target> }
   const world = globalThis as typeof globalThis & { __aura_page_review__?: Snapshot }
+  if (request.kind === 'capture' && request.expectedHref !== undefined && request.expectedHref !== location.href) {
+    return { kind: 'unavailable', error: 'A aba mudou. Anexe a página novamente.' }
+  }
   const root = document.querySelector('[data-aura-document]') ??
     document.querySelector('main, [role="main"], article') ?? document.body
   if (!root || !['http:', 'https:'].includes(location.protocol)) {

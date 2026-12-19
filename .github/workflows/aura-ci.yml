@@ -12,6 +12,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    outputs:
+      package_sha: ${{ steps.checksum.outputs.sha }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -26,6 +28,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - run: node scripts/package.mjs
+      - run: npm run test:package
+      - id: checksum
+        name: Guardar o hash do ZIP testado
+        run: echo "sha=$(sha256sum dist/packages/*.zip | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
   release:
     name: Publicar instalador
@@ -48,6 +54,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run package
+      - name: Exigir os mesmos bytes testados antes de publicar
+        env:
+          VERIFIED_SHA: ${{ needs.verify.outputs.package_sha }}
+        run: test "$(sha256sum dist/packages/*.zip | cut -d ' ' -f 1)" = "$VERIFIED_SHA"
       - name: Publicar uma nova versão
         env:
           GH_TOKEN: ${{ github.token }}

@@ -37,6 +37,10 @@ interface Execution {
   provider: Provider
   flow?: string
 }
+interface RemoteConsent {
+  execution: Execution
+  availableNotes: string[]
+}
 interface Note {
   text: string
   kind?: 'success' | 'error'
@@ -54,7 +58,7 @@ export function AuraPanel({ browser, dashboard = false }: { browser: BrowserPort
   const [editing, setEditing] = useState<{ source: Capture; initial?: Change[] } | null>(null)
   const [tabChoices, setTabChoices] = useState<TabChoice[] | null>(null)
   const [contextPreview, setContextPreview] = useState<Capture | null>(null)
-  const [remoteConsent, setRemoteConsent] = useState<Execution | null>(null)
+  const [remoteConsent, setRemoteConsent] = useState<RemoteConsent | null>(null)
   const [shareNotes, setShareNotes] = useState(false)
   const [useMemory, setUseMemory] = useState(false)
   const [markedResult, setMarkedResult] = useState<string | null>(null)
@@ -64,6 +68,7 @@ export function AuraPanel({ browser, dashboard = false }: { browser: BrowserPort
   const [stoppable, setStoppable] = useState(false)
   const [notice, setNotice] = useState<Note | null>(null)
   const inputFile = useRef<HTMLInputElement>(null)
+  const promptInput = useRef<HTMLTextAreaElement>(null)
   const panelContent = useRef<HTMLElement>(null)
   const [dragging, setDragging] = useState(false)
   const canDrop = !dashboard && view === 'task' && !pending && !busy
@@ -202,7 +207,8 @@ export function AuraPanel({ browser, dashboard = false }: { browser: BrowserPort
       const prepared: Execution = { input, source: selected[0], provider, flow }
       if (provider === 'openai') {
         setShareNotes(false)
-        setRemoteConsent(prepared)
+        // Freeze exactly what the person may approve, even if another panel edits memory.
+        setRemoteConsent({ execution: prepared, availableNotes: notes.map(note => note.text) })
       } else {
         if (provider === 'ollama' && useMemory) input.notes = notes.map(note => note.text)
         await execute(prepared)
@@ -246,6 +252,26 @@ export function AuraPanel({ browser, dashboard = false }: { browser: BrowserPort
     })
   }
 
+  function startNewTask() {
+    if (running.current || pending || remoteConsent) return
+    setTask(null)
+    setMarkedResult(null)
+    setPrompt('')
+    setMode('auto')
+    setCaptures([])
+    setSelectionOnly(false)
+    setUseMemory(false)
+    setShareNotes(false)
+    setNotice(null)
+    panelContent.current?.scrollTo({ top: 0, behavior: 'instant' })
+    promptInput.current?.focus({ preventScroll: true })
+  }
+
+  const previewSelection = !!(contextPreview && primary && selectionOnly &&
+    captureKey(contextPreview) === captureKey(primary) && contextPreview.page.selection)
+  const previewPage = contextPreview && (previewSelection ? selectedContext(contextPreview.page) : contextPreview.page)
+  const consent = remoteConsent?.execution
+
   function renderTask() {
     const locked = !!busy || !!pending
     const answer = markedResult ?? task?.plan.answer ?? ''
@@ -280,7 +306,7 @@ export function AuraPanel({ browser, dashboard = false }: { browser: BrowserPort
             if (index === 0) setSelectionOnly(false)
           }}><X size={15} /></IconButton>
         </div>)}
-        {!attachments.length && <p className="muted">Anexe um arquivo ou deixe a Aura ler a aba ativa ao enviar.</p>}
+        {!attachments.length && <p className="muted">{settings.provider === 'local' && <><strong>Modo local, sem chave.</strong> </>}Anexe um arquivo ou leia a aba atual para começar.</p>}
         <div className="button-row">
           <button className="button quiet compact" disabled={locked} onClick={() => void job('Lendo a aba atual…', async () => {
             remember(await browser.captureActive())
@@ -364,8 +390,9 @@ export function AuraPanel({ browser, dashboard = false }: { browser: BrowserPort
       </section>}
       {task && !pending && <div className="button-row">
         <button className="button quiet" disabled={locked || !settings.fill} onClick={manualForm}><SquarePen size={15} /> Preparar formulário</button>
-        <button className="button quiet" disabled={locked} onClick={() => { setTask(null); setMarkedResult(null); setPrompt(''); setMode('auto'); panelContent.current?.scrollTo(0, 0) }}><Plus size={15} /> Nova tarefa</button>
+        <button className="button quiet" disabled={locked} title="Começar sem as fontes da tarefa anterior" onClick={startNewTask}><Plus size={15} /> Nova tarefa</button>
       </div>}
+      {task && !pending && <p className="help">Envie outro pedido para continuar com estas fontes. Nova tarefa começa sem anexos.</p>}
     </section>
   }
 
@@ -421,7 +448,7 @@ export function AuraPanel({ browser, dashboard = false }: { browser: BrowserPort
 
     {!dashboard && view === 'task' && <form className="composer-wrap" onSubmit={event => { event.preventDefault(); run(prompt) }}>
       <div className="composer">
-        <textarea aria-label="Pedido para a Aura" placeholder="Peça algo à Aura…" rows={2} value={prompt} maxLength={limits.prompt}
+        <textarea ref={promptInput} aria-label="Pedido para a Aura" placeholder="Peça algo à Aura…" rows={2} value={prompt} maxLength={limits.prompt}
           disabled={!!busy || !!pending} onChange={e => setPrompt(e.target.value)} onKeyDown={event => {
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
               event.preventDefault()
@@ -447,30 +474,33 @@ export function AuraPanel({ browser, dashboard = false }: { browser: BrowserPort
       }}><Globe size={16} /><span><strong>{tab.title}</strong><small>{new URL(tab.url).host}{tab.active && ' · Aba atual'}</small></span><Plus size={16} /></button>)}</div>
     </Modal>}
 
-    {contextPreview && <Modal title="Leitura da página" onClose={() => setContextPreview(null)}>
+    {contextPreview && previewPage && <Modal title={contextPreview.file ? 'Leitura do arquivo' : 'Leitura da página'} onClose={() => setContextPreview(null)}>
       <p className="dialog-summary">{contextPreview.page.title} <span className="mono">{contextPreview.page.origin || contextPreview.file?.detail}</span></p>
-      <div className="answer-text context-text">{contextPreview.page.selection || contextPreview.page.text || 'Nenhum texto visível encontrado.'}</div>
-      <p className="help">{contextPreview.page.tables.length} {contextPreview.page.tables.length === 1 ? 'tabela' : 'tabelas'} · {contextPreview.page.links.length} links · {contextPreview.page.fields.length} campos elegíveis</p>
+      <div className="answer-text context-text">{previewPage.text || 'Nenhum texto visível encontrado.'}</div>
+      <p className="help">{previewSelection ? 'Somente a seleção' : 'Texto lido da fonte'} · {previewPage.tables.length} {previewPage.tables.length === 1 ? 'tabela' : 'tabelas'} · {previewPage.links.length} links · {previewPage.fields.length} campos elegíveis</p>
     </Modal>}
 
-    {remoteConsent && <Modal title="Enviar contexto à OpenAI" onClose={() => setRemoteConsent(null)}>
+    {remoteConsent && consent && <Modal title="Enviar contexto à OpenAI" onClose={() => setRemoteConsent(null)}>
       <p className="dialog-summary">A solicitação inclui seu pedido e trechos das fontes abaixo. Revise o conteúdo antes de autorizar.</p>
-      <ul className="origin-list">{remoteConsent.input.pages.map((page, index) => <li key={index}><strong>{page.title}</strong><span>{page.origin || 'Arquivo local'}</span></li>)}</ul>
+      <ul className="origin-list">{consent.input.pages.map((page, index) => <li key={index}><strong>{page.title}</strong><span>{page.origin || 'Arquivo local'}</span></li>)}</ul>
       <details className="surface stack"><summary>Ver conteúdo a compartilhar</summary>
-        <p className="answer-text context-text">{remoteConsent.input.prompt}</p>
-        {remoteConsent.input.pages.map((page, index) => <p className="answer-text context-text" key={index}>{page.text}
+        <p className="answer-text context-text">{consent.input.prompt}</p>
+        {consent.input.pages.map((page, index) => <p className="answer-text context-text" key={index}>{page.text}
           {page.links.length ? '\n\n' + page.links.map(link => `${link.text} · ${httpUrl(link.url)?.origin ?? ''}`).join('\n') : ''}
           {page.fields.length ? '\n\n' + page.fields.map(field => `${field.label} (${field.type})`).join(' · ') : ''}
           {page.tables.map(table => '\n\n' + [table.columns, ...table.rows].map(row => row.join(' | ')).join('\n')).join('')}
         </p>)}
-        {remoteConsent.input.computed && <p className="answer-text context-text">{remoteConsent.input.computed}</p>}
+        {consent.input.computed && <p className="answer-text context-text">{consent.input.computed}</p>}
       </details>
-      {!!notes.length && <label className="check-row"><input type="checkbox" checked={shareNotes} onChange={e => setShareNotes(e.target.checked)} /> Incluir {notes.length} {notes.length === 1 ? 'nota da memória' : 'notas da memória'}</label>}
+      {!!remoteConsent.availableNotes.length && <div className="stack">
+        <label className="check-row"><input type="checkbox" checked={shareNotes} onChange={e => setShareNotes(e.target.checked)} /> Incluir {remoteConsent.availableNotes.length} {remoteConsent.availableNotes.length === 1 ? 'nota da memória' : 'notas da memória'}</label>
+        {shareNotes && <ul className="origin-list" aria-label="Notas que serão enviadas">{remoteConsent.availableNotes.map((text, index) => <li key={index}><span className="answer-text">{text}</span></li>)}</ul>}
+      </div>}
       <p className="help"><CircleHelp size={15} /> O serviço usa a chave configurada no seu backend local.</p>
       <div className="button-row end">
         <button className="button quiet" onClick={() => setRemoteConsent(null)}>Cancelar</button>
         <button className="button primary" onClick={() => {
-          const prepared = { ...remoteConsent, input: { ...remoteConsent.input, notes: shareNotes ? notes.map(note => note.text) : [] } }
+          const prepared = { ...consent, input: { ...consent.input, notes: shareNotes ? remoteConsent.availableNotes : [] } }
           setRemoteConsent(null)
           void job('Conectando ao serviço local…', () => execute(prepared))
         }}>Autorizar envio <ArrowRight size={15} /></button>
