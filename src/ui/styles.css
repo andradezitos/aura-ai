@@ -147,17 +147,9 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: de
 .section-heading { align-items: flex-start; padding: 3px 0 4px; }
 .section-heading h1 { font-size: clamp(22px, 5.8vw, 29px); font-weight: 570; line-height: 1.03; letter-spacing: -.062em; }
 .section-heading p { color: var(--muted); line-height: 1.5; margin-top: 8px; font-size: 12.5px; max-width: 34ch; }
-.task-mark {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  flex: none;
-  color: #cdbdff;
-  border-radius: 13px;
-  border: 1px solid #49396c;
-  background: linear-gradient(145deg, #392b56, #211c32);
-}
+.task-heading > div { flex: 1; }
+.task-heading h1 { line-height: 1.12; overflow-wrap: anywhere; }
+.task-heading p { max-width: 42ch; }
 .aura-panel h2 { font-size: 13.5px; line-height: 1.3; font-weight: 620; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .aura-panel p { line-height: 1.5; }
 .aura-panel .micro, .micro {
@@ -242,22 +234,35 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: de
 .task-request p { margin-top: 5px; font-weight: 530; white-space: pre-wrap; overflow-wrap: anywhere; }
 .plan-steps, .flow-steps { list-style: none; padding: 0; display: grid; gap: 8px; }
 .plan-steps li, .flow-steps li { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+.plan-steps { --step-size: 21px; gap: 0; }
+.plan-steps > li:not(:last-child) { position: relative; padding-block-end: 12px; }
+.plan-steps > li:not(:last-child)::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset-inline-start: calc((var(--step-size) - 1px) / 2);
+  inset-block: calc(var(--step-size) + 2px) 2px;
+  inline-size: 1px;
+  background: #534b64;
+}
+.plan-steps > li > div { min-width: 0; }
 .step-mark, .flow-steps li > span {
   display: grid;
   flex: none;
   place-items: center;
-  width: 21px;
-  height: 21px;
+  width: var(--step-size, 21px);
+  height: var(--step-size, 21px);
   border: 1px solid #4f4169;
   border-radius: 50%;
   color: #d7c7ff;
   font: 500 10px var(--mono);
   background: #2a2240;
 }
+.plan-steps .step-mark { background: #1b1925; border-color: #6b617f; color: #ded9ec; }
 .step-mark.complete { color: #101d18; background: var(--green); border-color: var(--green); }
-.plan-steps strong { font-size: 12.5px; font-weight: 590; }
+.plan-steps strong { font-size: 12.5px; font-weight: 590; overflow-wrap: anywhere; }
 .plan-steps p { color: var(--muted); font-size: 11.5px; margin-top: 2px; overflow-wrap: anywhere; }
-.approval-card { border-color: #665096; background: linear-gradient(150deg, #302345 0%, #201b31 72%); }
+.approval-card { border-color: #8d78c3; background: linear-gradient(150deg, #302345 0%, #201b31 72%); }
 .approval-card p { color: #ded5ef; font-size: 12.5px; }
 .answer-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.64; color: #e6e1f2; font-size: 13px; }
 .context-text { max-height: min(46vh, 420px); overflow: auto; padding: 8px 0; }

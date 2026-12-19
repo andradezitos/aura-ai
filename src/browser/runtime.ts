@@ -29,18 +29,24 @@ function unpack(result: BridgeResult | undefined, tabId: number, documentId: str
 
 export function extensionPort(): BrowserPort {
   const loopback = 'http://127.0.0.1/' + '*'
-  const getActive = async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]
+  const needsAccess = 'Abra uma página comum e clique no ícone da Aura naquela aba para liberar a leitura.'
+  const getActive = async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
 
-  async function capture(tabId: number) {
+  async function capture(tabId: number, expectedHref: string) {
+    // The tab can navigate between the browser lookup and injection. Verify the
+    // URL in the document that yields the page, without including it in the capture.
+    const request: BridgeRequest = { kind: 'capture', expectedHref }
+    let read: chrome.scripting.InjectionResult<BridgeResult | undefined> | undefined
     try {
-      const [read] = await chrome.scripting.executeScript({
-        target: { tabId }, func: pageBridge, args: [{ kind: 'capture' }] satisfies [BridgeRequest],
+      const results = await chrome.scripting.executeScript({
+        target: { tabId }, func: pageBridge, args: [request] satisfies [BridgeRequest],
       })
-      if (!read?.documentId) throw new Error()
-      return unpack(read.result, tabId, read.documentId)
+      read = results[0]
     } catch {
-      throw new Error('Abra uma página comum e clique no ícone da Aura naquela aba para liberar a leitura.')
+      throw new Error(needsAccess)
     }
+    if (!read?.documentId) throw new Error('A aba mudou. Anexe a página novamente.')
+    return unpack(read.result, tabId, read.documentId)
   }
 
   return {
@@ -49,12 +55,15 @@ export function extensionPort(): BrowserPort {
     async captureActive() {
       const tab = await getActive()
       if (tab?.id === undefined) throw new Error('Não encontrei uma aba ativa.')
-      return capture(tab.id)
+      // activeTab exposes the URL after the user invokes Aura on this tab. If
+      // unavailable, don't read an unidentified page or ask for broad access.
+      if (!tab.url) throw new Error(needsAccess)
+      return capture(tab.id, tab.url)
     },
     async listTabs() {
       const allowed = await chrome.permissions.request({ permissions: ['tabs'] })
       if (!allowed) throw new Error('Autorize a listagem de abas para anexar outra página.')
-      const tabs = await chrome.tabs.query({ lastFocusedWindow: true })
+      const tabs = await chrome.tabs.query({ currentWindow: true })
       return tabs.filter((tab): tab is chrome.tabs.Tab & { id: number; url: string } =>
         tab.id !== undefined && !!tab.url && !!httpUrl(tab.url),
       ).map(tab => ({ id: tab.id, title: tab.title || 'Página sem título', url: tab.url, active: tab.active }))
@@ -66,7 +75,7 @@ export function extensionPort(): BrowserPort {
       if (!allowed) throw new Error('Acesso a este site foi recusado.')
       const current = await chrome.tabs.get(tab.id)
       if (current.url !== tab.url) throw new Error('A aba mudou. Abra a lista novamente.')
-      const read = await capture(tab.id)
+      const read = await capture(tab.id, tab.url)
       if (read.page.origin !== url.origin) throw new Error('O site da aba mudou durante a leitura.')
       return read
     },
@@ -93,8 +102,13 @@ export function extensionPort(): BrowserPort {
     async forgetSites() {
       const grants = await chrome.permissions.getAll()
       const origins = grants.origins ?? []
-      if (origins.length && !await chrome.permissions.remove({ origins })) throw new Error('Não foi possível revogar os acessos.')
-      if (grants.permissions?.includes('tabs')) await chrome.permissions.remove({ permissions: ['tabs'] })
+      const revokeTabs = grants.permissions?.includes('tabs') ?? false
+      if (!origins.length && !revokeTabs) return 0
+      const removed = await chrome.permissions.remove({
+        ...(origins.length ? { origins } : {}),
+        ...(revokeTabs ? { permissions: ['tabs'] } : {}),
+      })
+      if (!removed) throw new Error('Não foi possível revogar todas as permissões opcionais. Tente novamente.')
       return origins.length
     },
     connectModel() {
