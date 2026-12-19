@@ -284,7 +284,6 @@ export function AuraPanel({ browser, dashboard = false }: { browser: BrowserPort
           <h1>{task ? 'Tarefa' : 'O que vamos fazer?'}</h1>
           {!task && <p>Use a página aberta para pesquisar, comparar ou preparar seu próximo passo.</p>}
         </div>
-        <span className="task-mark" aria-hidden="true"><Sparkles size={22} strokeWidth={1.65} /></span>
       </div>
 
       <section className="surface context-card stack" aria-label="Contexto da tarefa">

@@ -65,8 +65,32 @@ async function attachText(panel) {
 }
 test('nova tarefa limpa as fontes anteriores e não exige configurar IA', async () => {
   await withPanel(async ({ panel }) => {
+    const heading = panel.getByRole('heading', { name: 'O que vamos fazer?' })
+    await panel.evaluate(() => document.fonts.ready.then(() => undefined))
+    const headingFits = () => heading.evaluate(node => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const bounds = node.closest('.task-heading').getBoundingClientRect()
+      return [...range.getClientRects()].every(line => line.left >= bounds.left - 1 && line.right <= bounds.right + 1)
+    })
+    for (const width of [320, 355, 420]) {
+      await panel.setViewportSize({ width, height: 700 })
+      assert.equal(await headingFits(), true, `o título cabe em ${width}px`)
+    }
+    await panel.setViewportSize({ width: 640, height: 1000 })
+    await panel.locator('.aura-panel').evaluate(node => { node.style.zoom = '2' })
+    assert.equal(await headingFits(), true, 'o título cabe sob escala CSS 2×')
+    await panel.locator('.aura-panel').evaluate(node => { node.style.removeProperty('zoom') })
+    await panel.setViewportSize({ width: 320, height: 700 })
+
     await attachText(panel)
     await button(panel, 'Resumir página').click()
+    const plan = panel.getByRole('region', { name: 'Plano da tarefa' }).locator('ol')
+    await plan.waitFor()
+    assert.deepEqual(await plan.locator('li strong').allTextContents(), ['Ler o contexto', 'Resumir conteúdo'])
+    const steps = plan.locator('li')
+    assert.equal(await steps.first().evaluate(step => getComputedStyle(step, '::before').width), '1px')
+    assert.equal(await steps.last().evaluate(step => getComputedStyle(step, '::before').content), 'none')
     const next = button(panel, 'Nova tarefa')
     await next.waitFor()
     await next.click()
